@@ -138,6 +138,8 @@ class AppServices {
   final http.Client _httpClient = http.Client();
   late ServicesClient services;
 
+  final String mode;
+
   ExecutionService? _executionService;
   EditorService? _editorService;
 
@@ -146,12 +148,13 @@ class AppServices {
   // TODO: Consider using DebounceStreamTransformer from package:rxdart.
   Timer? reanalysisDebouncer;
 
-  AppServices(this.appModel, Channel channel) {
+  AppServices(this.appModel, Channel channel, String this.mode) {
     _channel.value = channel;
     services = ServicesClient(_httpClient, rootUrl: channel.url);
 
-    appModel.sourceCodeController.addListener(_handleCodeChanged);
-    appModel.analysisIssues.addListener(_updateEditorProblemsStatus);
+    if (mode == 'dart') {
+      appModel.analysisIssues.addListener(_updateEditorProblemsStatus);
+    }
   }
 
   EditorService? get editorService => _editorService;

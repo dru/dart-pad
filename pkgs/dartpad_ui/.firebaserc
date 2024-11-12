@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "dart-pad"
+    "default": "metatable-frontend"
   },
   "targets": {
     "dart-pad": {

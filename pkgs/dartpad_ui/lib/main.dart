@@ -16,6 +16,7 @@ import 'package:split_view/split_view.dart';
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 import 'package:vtable/vtable.dart';
 
+import 'ai_model.dart';
 import 'console.dart';
 import 'docs.dart';
 import 'editor/editor.dart';
@@ -30,7 +31,7 @@ import 'theme.dart';
 import 'versions.dart';
 import 'widgets.dart';
 
-const appName = 'DartPad';
+const appName = 'Metatable Frontend POC';
 const smallScreenWidth = 720;
 
 void main() async {
@@ -66,7 +67,7 @@ class _DartPadAppState extends State<DartPadApp> {
     ],
   );
 
-  ThemeMode themeMode = ThemeMode.system;
+  ThemeMode themeMode = ThemeMode.light;
 
   @override
   void initState() {
@@ -110,7 +111,7 @@ class _DartPadAppState extends State<DartPadApp> {
           });
         case _:
           setState(() {
-            themeMode = ThemeMode.dark;
+            themeMode = ThemeMode.light;
           });
       }
     });
@@ -230,7 +231,11 @@ class _DartPadMainPageState extends State<DartPadMainPage>
     with SingleTickerProviderStateMixin {
   late final AppModel appModel;
   late final AppServices appServices;
+  late final AiAppModel aiAppModel;
+  late final AiAppServices aiAppServices;
+
   late final SplitViewController mainSplitter;
+  late final SplitViewController codeSplitter;
   late final TabController tabController;
 
   final ValueKey<String> _executionWidgetKey =
@@ -238,6 +243,7 @@ class _DartPadMainPageState extends State<DartPadMainPage>
   final ValueKey<String> _loadingOverlayKey =
       const ValueKey('loading-overlay-widget');
   final ValueKey<String> _editorKey = const ValueKey('editor');
+  final ValueKey<String> _aiEditorKey = const ValueKey('ai-editor');
   final ValueKey<String> _consoleKey = const ValueKey('console');
   final ValueKey<String> _tabBarKey = const ValueKey('tab-bar');
   final ValueKey<String> _executionStackKey = const ValueKey('execution-stack');
@@ -256,26 +262,50 @@ class _DartPadMainPageState extends State<DartPadMainPage>
         },
       );
 
-    final leftPanelSize = widget.embedMode ? 0.62 : 0.50;
+    final leftPanelSize = widget.embedMode ? 0.62 : 0.65;
     mainSplitter =
         SplitViewController(weights: [leftPanelSize, 1.0 - leftPanelSize])
           ..addListener(() {
             appModel.splitDragStateManager.handleSplitChanged();
           });
 
+    codeSplitter =
+        SplitViewController(weights: [leftPanelSize, 1.0 - leftPanelSize]);
+
     final channel = widget.initialChannel != null
         ? Channel.forName(widget.initialChannel!)
         : null;
 
     appModel = AppModel();
-    appServices = AppServices(
-      appModel,
-      channel ?? Channel.defaultChannel,
-    );
+    appServices =
+        AppServices(appModel, channel ?? Channel.defaultChannel, 'dart');
+
+    aiAppModel = AiAppModel();
+    aiAppServices = AiAppServices(aiAppModel, appModel);
 
     appServices.populateVersions();
     final fallBackSnippetType = widget.path == '/flutter' ? 'flutter' : 'dart';
-    appServices
+    // appServices
+    //     .performInitialLoad(
+    //         gistId: widget.gistId,
+    //         sampleId: widget.builtinSampleId,
+    //         flutterSampleId: widget.flutterSampleId,
+    //         channel: widget.initialChannel,
+    //         fallbackSnippet: Samples.getDefault(type: fallBackSnippetType))
+    //     .then((value) {
+    //   // Start listening for inject code messages.
+    //   handleEmbedMessage(appServices, runOnInject: widget.runOnLoad);
+    //   if (widget.runOnLoad) {
+    //     appServices.performCompileAndRun();
+    //   }
+    // });
+
+    appModel.sourceCodeController.text = '';
+    appModel.appReady.value = true;
+
+    aiAppServices.populateVersions();
+
+    aiAppServices
         .performInitialLoad(
             gistId: widget.gistId,
             sampleId: widget.builtinSampleId,
@@ -284,13 +314,10 @@ class _DartPadMainPageState extends State<DartPadMainPage>
             fallbackSnippet: Samples.getDefault(type: fallBackSnippetType))
         .then((value) {
       // Start listening for inject code messages.
-      handleEmbedMessage(appServices, runOnInject: widget.runOnLoad);
-      if (widget.runOnLoad) {
-        appServices.performCompileAndRun();
-      }
     });
 
     appModel.compilingBusy.addListener(_handleRunStarted);
+    aiAppModel.compilingBusy.addListener(_handleRunStarted);
   }
 
   @override
@@ -319,11 +346,25 @@ class _DartPadMainPageState extends State<DartPadMainPage>
     );
 
     final editor = EditorWithButtons(
+      runButtonLabel: 'Build and Run',
       appModel: appModel,
       appServices: appServices,
       onFormat: _handleFormatting,
       onCompileAndRun: appServices.performCompileAndRun,
+      mode: 'dart',
+      lineNumbers: true,
       key: _editorKey,
+    );
+
+    final aiEditor = EditorWithButtons(
+      runButtonLabel: 'Generate with AI',
+      appModel: aiAppModel,
+      appServices: aiAppServices,
+      onFormat: _handleFormatting,
+      onCompileAndRun: aiAppServices.performCompileAndRun,
+      mode: 'markdown',
+      lineNumbers: false,
+      key: _aiEditorKey,
     );
 
     final tabBar = TabBar(
@@ -422,7 +463,13 @@ class _DartPadMainPageState extends State<DartPadMainPage>
                   gripSize: defaultGripSize,
                   controller: mainSplitter,
                   children: [
-                    editor,
+                    SplitView(
+                        viewMode: SplitViewMode.Vertical,
+                        gripColor: theme.colorScheme.surface,
+                        gripColorActive: theme.colorScheme.surface,
+                        gripSize: defaultGripSize,
+                        controller: codeSplitter,
+                        children: [aiEditor, editor]),
                     executionStack,
                   ],
                 ),
@@ -575,52 +622,52 @@ class DartPadAppBar extends StatelessWidget implements PreferredSizeWidget {
           height: toolbarItemHeight,
           child: Row(
             children: [
-              const Logo(width: 32, type: 'dart'),
+              const Logo(width: 130, type: 'dart'),
               const SizedBox(width: denseSpacing),
-              Text(appName,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface)),
+              // Text(appName,
+              //     style: TextStyle(
+              //         color: Theme.of(context).colorScheme.onSurface)),
               // Hide new snippet buttons when the screen width is too small.
-              if (constraints.maxWidth > smallScreenWidth) ...[
-                const SizedBox(width: defaultSpacing * 4),
-                NewSnippetWidget(appServices: appServices),
-                const SizedBox(width: denseSpacing),
-                const ListSamplesWidget(),
-              ] else ...[
-                const SizedBox(width: defaultSpacing),
-                NewSnippetWidget(appServices: appServices, smallIcon: true),
-                const SizedBox(width: defaultSpacing),
-                const ListSamplesWidget(smallIcon: true),
-              ],
+              // if (constraints.maxWidth > smallScreenWidth) ...[
+              //   const SizedBox(width: defaultSpacing * 4),
+              //   NewSnippetWidget(appServices: appServices),
+              //   const SizedBox(width: denseSpacing),
+              //   const ListSamplesWidget(),
+              // ] else ...[
+              //   const SizedBox(width: defaultSpacing),
+              //   NewSnippetWidget(appServices: appServices, smallIcon: true),
+              //   const SizedBox(width: defaultSpacing),
+              //   const ListSamplesWidget(smallIcon: true),
+              // ],
 
               const SizedBox(width: defaultSpacing),
               // Hide the snippet title when the screen width is too small.
-              if (constraints.maxWidth > smallScreenWidth)
-                Expanded(
-                  child: Center(
-                    child: ValueListenableBuilder<String>(
-                      valueListenable: appModel.title,
-                      builder: (_, String value, __) => Text(value),
-                    ),
-                  ),
-                ),
+              // if (constraints.maxWidth > smallScreenWidth)
+              //   Expanded(
+              //     child: Center(
+              //       child: ValueListenableBuilder<String>(
+              //         valueListenable: appModel.title,
+              //         builder: (_, String value, __) => Text(value),
+              //       ),
+              //     ),
+              //   ),
               const SizedBox(width: defaultSpacing),
             ],
           ),
         ),
         bottom: bottom,
-        actions: [
-          // Hide the Install SDK button when the screen width is too small.
-          if (constraints.maxWidth > smallScreenWidth)
-            ContinueInMenu(
-              openInIdx: _openInIDX,
-            ),
-          const SizedBox(width: denseSpacing),
-          _BrightnessButton(
-            handleBrightnessChange: widget.handleBrightnessChanged,
-          ),
-          const OverflowMenu(),
-        ],
+        // actions: [
+        //   // Hide the Install SDK button when the screen width is too small.
+        //   if (constraints.maxWidth > smallScreenWidth)
+        //     ContinueInMenu(
+        //       openInIdx: _openInIDX,
+        //     ),
+        //   const SizedBox(width: denseSpacing),
+        //   _BrightnessButton(
+        //     handleBrightnessChange: widget.handleBrightnessChanged,
+        //   ),
+        //   const OverflowMenu(),
+        // ],
       );
     });
   }
@@ -646,12 +693,18 @@ class EditorWithButtons extends StatelessWidget {
     required this.appServices,
     required this.onFormat,
     required this.onCompileAndRun,
+    required this.mode,
+    required this.lineNumbers,
+    required this.runButtonLabel,
   });
 
   final AppModel appModel;
   final AppServices appServices;
   final VoidCallback onFormat;
   final VoidCallback onCompileAndRun;
+  final String mode;
+  final bool lineNumbers;
+  final String runButtonLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -664,6 +717,8 @@ class EditorWithButtons extends StatelessWidget {
                 EditorWidget(
                   appModel: appModel,
                   appServices: appServices,
+                  mode: mode,
+                  lineNumbers: lineNumbers,
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -679,42 +734,43 @@ class EditorWithButtons extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Dartdoc help button
-                      ValueListenableBuilder<bool>(
-                        valueListenable: appModel.docHelpBusy,
-                        builder: (_, bool value, __) {
-                          return PointerInterceptor(
-                            child: MiniIconButton(
-                              icon: Icons.help_outline,
-                              tooltip: 'Show docs',
-                              // small: true,
-                              onPressed:
-                                  value ? null : () => _showDocs(context),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: denseSpacing),
-                      // Format action
-                      ValueListenableBuilder<bool>(
-                        valueListenable: appModel.formattingBusy,
-                        builder: (_, bool value, __) {
-                          return PointerInterceptor(
-                            child: MiniIconButton(
-                              icon: Icons.format_align_left,
-                              tooltip: 'Format',
-                              small: true,
-                              onPressed: value ? null : onFormat,
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: defaultSpacing),
+                      // ValueListenableBuilder<bool>(
+                      //   valueListenable: appModel.docHelpBusy,
+                      //   builder: (_, bool value, __) {
+                      //     return PointerInterceptor(
+                      //       child: MiniIconButton(
+                      //         icon: Icons.help_outline,
+                      //         tooltip: 'Show docs',
+                      //         // small: true,
+                      //         onPressed:
+                      //             value ? null : () => _showDocs(context),
+                      //       ),
+                      //     );
+                      //   },
+                      // ),
+                      // const SizedBox(width: denseSpacing),
+                      // // Format action
+                      // ValueListenableBuilder<bool>(
+                      //   valueListenable: appModel.formattingBusy,
+                      //   builder: (_, bool value, __) {
+                      //     return PointerInterceptor(
+                      //       child: MiniIconButton(
+                      //         icon: Icons.format_align_left,
+                      //         tooltip: 'Format',
+                      //         small: true,
+                      //         onPressed: value ? null : onFormat,
+                      //       ),
+                      //     );
+                      //   },
+                      // ),
+                      // const SizedBox(width: defaultSpacing),
                       // Run action
                       ValueListenableBuilder<bool>(
                         valueListenable: appModel.compilingBusy,
                         builder: (_, bool value, __) {
                           return PointerInterceptor(
                             child: RunButton(
+                              label: runButtonLabel,
                               onPressed: value ? null : onCompileAndRun,
                             ),
                           );
@@ -826,59 +882,9 @@ class StatusLineWidget extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Tooltip(
-            message: 'Keyboard shortcuts',
-            waitDuration: tooltipDelay,
-            child: TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => MediumDialog(
-                  title: 'Keyboard shortcuts',
-                  smaller: true,
-                  child: KeyBindingsTable(bindings: keys.keyBindings),
-                ),
-              ),
-              child: Icon(
-                Icons.keyboard,
-                color: Theme.of(context).colorScheme.onPrimary,
-                size: 20,
-              ),
-            ),
-          ),
-          const SizedBox(width: defaultSpacing),
-          if (!mobileVersion)
-            TextButton(
-              onPressed: () {
-                const url = 'https://dart.dev/tools/dartpad/privacy';
-                url_launcher.launchUrl(Uri.parse(url));
-              },
-              child: const Row(
-                children: [
-                  Text('Privacy notice'),
-                  SizedBox(width: denseSpacing),
-                  Icon(Icons.launch, size: 16),
-                ],
-              ),
-            ),
-          const SizedBox(width: defaultSpacing),
-          if (!mobileVersion)
-            TextButton(
-              onPressed: () {
-                const url = 'https://github.com/dart-lang/dart-pad/issues';
-                url_launcher.launchUrl(Uri.parse(url));
-              },
-              child: const Row(
-                children: [
-                  Text('Feedback'),
-                  SizedBox(width: denseSpacing),
-                  Icon(Icons.launch, size: 16),
-                ],
-              ),
-            ),
-          const Expanded(child: SizedBox(width: defaultSpacing)),
-          VersionInfoWidget(appModel.runtimeVersions),
-          const SizedBox(width: defaultSpacing),
-          const SizedBox(height: 26, child: SelectChannelWidget()),
+          if (!mobileVersion) ...[
+            const SizedBox(width: defaultSpacing),
+          ],
         ],
       ),
     );

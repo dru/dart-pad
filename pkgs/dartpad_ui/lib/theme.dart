@@ -42,7 +42,7 @@ final Color darkWarningColor = Colors.yellow.shade500;
 final Color darkInfoColor = Colors.blue.shade500;
 final Color darkIssueColor = Colors.grey.shade700;
 
-const Color runButtonColor = Color(0xFF168afd);
+const Color runButtonColor = Color(0xFF0205BF);
 
 const Color subtleColor = Colors.grey;
 

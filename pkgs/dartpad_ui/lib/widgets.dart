@@ -95,13 +95,14 @@ class MiniIconButton extends StatelessWidget {
 
 class RunButton extends StatelessWidget {
   final VoidCallback? onPressed;
+  final String label;
 
-  const RunButton({this.onPressed, super.key});
+  const RunButton({this.onPressed, super.key, required this.label});
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Run',
+      message: label,
       waitDuration: tooltipDelay,
       child: TextButton(
         style: ButtonStyle(
@@ -118,17 +119,17 @@ class RunButton extends StatelessWidget {
           ),
         ),
         onPressed: onPressed,
-        child: const Row(
+        child: Row(
           children: [
-            Icon(
+            const Icon(
               Icons.play_arrow,
-              color: Colors.black,
+              color: Colors.white,
               size: 20,
             ),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Text(
-              'Run',
-              style: TextStyle(color: Colors.black),
+              label,
+              style: TextStyle(color: Colors.white),
             ),
           ],
         ),
@@ -265,7 +266,7 @@ final class Logo extends StatelessWidget {
       'flame' => 'assets/flame_logo_192.png',
       'gemini' => 'assets/gemini_sparkle_192.png',
       'idx' => 'assets/idx_192.png',
-      _ => 'assets/dart_logo_192.png',
+      _ => 'assets/metatable_logo_192.png',
     };
     return Image.asset(assetPath, width: width);
   }

@@ -172,8 +172,7 @@ class Compiler {
 
         final results = DDCCompilationResults(
           compiledJS: processedJs,
-          modulesBaseUrl: 'https://storage.googleapis.com/$_storageBucket'
-              '/${_sdk.dartVersion}/',
+          modulesBaseUrl: 'http://localhost:8000/',
         );
         return results;
       }

@@ -17,6 +17,7 @@ dependencies:
   google_fonts: ^6.2.1
   http: ^1.2.1
   json_annotation: ^4.9.0
+  openai_dart: ^0.4.4
   pointer_interceptor: ^0.10.1
   provider: ^6.1.2
   split_view: ^3.2.1
@@ -34,6 +35,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/dart_logo_192.png
+    - assets/dart_logo_192.png
+    - assets/metatable_logo_192.png
     - assets/flame_logo_192.png
     - assets/flutter_logo_192.png
     - assets/gemini_sparkle_192.png

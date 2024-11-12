@@ -20,7 +20,7 @@ import 'codemirror.dart';
 const String _viewType = 'dartpad-editor';
 
 bool _viewFactoryInitialized = false;
-CodeMirror? codeMirrorInstance;
+Map<int, CodeMirror?> codeMirrorInstance = {};
 
 final Key _elementViewKey = UniqueKey();
 
@@ -32,29 +32,33 @@ void _initViewFactory() {
       .registerViewFactory(_viewType, _codeMirrorFactory);
 }
 
-web.Element _codeMirrorFactory(int viewId) {
+web.Element _codeMirrorFactory(int viewId, {Object? params}) {
   final div = web.document.createElement('div') as web.HTMLDivElement
     ..style.width = '100%'
     ..style.height = '100%';
 
-  codeMirrorInstance = CodeMirror(
+  params!;
+  params as Map<Object?, Object?>;
+
+  final mode = params['mode'] as String;
+
+  codeMirrorInstance[viewId] = CodeMirror(
       div,
       <String, Object?>{
-        'lineNumbers': true,
+        'lineNumbers': params['lineNumbers'] as bool,
         'lineWrapping': true,
-        'mode': 'dart',
-        'theme': 'darkpad',
+        'mode': mode,
+        'theme': mode == 'dart' ? 'dartpad' : 'default',
         ...codeMirrorOptions,
       }.jsify());
 
   CodeMirror.commands.goLineLeft =
-      ((JSObject? _) => _handleGoLineLeft(codeMirrorInstance!)).toJS;
+      ((JSObject? _) => _handleGoLineLeft(codeMirrorInstance[viewId]!)).toJS;
   CodeMirror.commands.indentIfMultiLineSelectionElseInsertSoftTab =
-      ((JSObject? _) =>
-              _indentIfMultiLineSelectionElseInsertSoftTab(codeMirrorInstance!))
-          .toJS;
+      ((JSObject? _) => _indentIfMultiLineSelectionElseInsertSoftTab(
+          codeMirrorInstance[viewId]!)).toJS;
   CodeMirror.commands.weHandleElsewhere =
-      ((JSObject? _) => _weHandleElsewhere(codeMirrorInstance!)).toJS;
+      ((JSObject? _) => _weHandleElsewhere(codeMirrorInstance[viewId]!)).toJS;
 
   // Prevent the flutter web engine from handling (and preventing default on)
   // wheel events over CodeMirror's HtmlElementView.
@@ -73,10 +77,14 @@ web.Element _codeMirrorFactory(int viewId) {
 class EditorWidget extends StatefulWidget {
   final AppModel appModel;
   final AppServices appServices;
+  final bool lineNumbers;
+  final String mode;
 
   EditorWidget({
     required this.appModel,
     required this.appServices,
+    required this.lineNumbers,
+    required this.mode,
     super.key,
   }) {
     _initViewFactory();
@@ -182,7 +190,7 @@ class _EditorWidgetState extends State<EditorWidget> implements EditorService {
   }
 
   void _platformViewCreated(int id, {required bool darkMode}) {
-    codeMirror = codeMirrorInstance;
+    codeMirror = codeMirrorInstance[id];
 
     final appModel = widget.appModel;
 
@@ -294,6 +302,10 @@ class _EditorWidgetState extends State<EditorWidget> implements EditorService {
       child: HtmlElementView(
         key: _elementViewKey,
         viewType: _viewType,
+        creationParams: {
+          'lineNumbers': widget.lineNumbers,
+          'mode': widget.mode,
+        },
         onPlatformViewCreated: (id) =>
             _platformViewCreated(id, darkMode: darkMode),
       ),
@@ -367,7 +379,7 @@ class _EditorWidgetState extends State<EditorWidget> implements EditorService {
   }
 
   void _updateCodemirrorMode(bool darkMode) {
-    codeMirror?.setTheme(darkMode ? 'darkpad' : 'dartpad');
+    // codeMirror?.setTheme(darkMode ? 'darkpad' : 'dartpad');
   }
 
   Future<HintResults> _completions() async {
